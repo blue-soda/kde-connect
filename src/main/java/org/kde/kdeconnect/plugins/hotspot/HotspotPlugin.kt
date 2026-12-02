@@ -8,12 +8,15 @@ package org.kde.kdeconnect.plugins.hotspot
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.kde.kdeconnect.DeviceType
 import org.kde.kdeconnect.NetworkPacket
+import org.kde.kdeconnect.helpers.IntentHelper
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory.LoadablePlugin
 import org.kde.kdeconnect.ui.PluginSettingsFragment
@@ -127,6 +130,11 @@ class HotspotPlugin : Plugin() {
                     return
                 }
                 currentController.setEnabled(enable) { result ->
+                    if (result.error == HotspotError.PERMISSION) {
+                        // The permission has to be granted on this phone, so ask
+                        // locally instead of making the other device open settings.
+                        notifyPermissionNeeded()
+                    }
                     sendStatus(result)
                 }
             }
@@ -146,8 +154,6 @@ class HotspotPlugin : Plugin() {
             }
 
             ACTION_OPEN_SETTINGS -> controller?.openHotspotSettings()
-
-            ACTION_OPEN_WRITE_SETTINGS -> controller?.openWriteSettings()
         }
     }
 
@@ -183,6 +189,18 @@ class HotspotPlugin : Plugin() {
         device.sendPacket(np)
     }
 
+    private fun notifyPermissionNeeded() {
+        val intent = Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
+            data = Uri.parse("package:${context.packageName}")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        IntentHelper.startActivityFromBackgroundOrCreateNotification(
+            context,
+            intent,
+            context.getString(R.string.hotspot_permission_notification_title),
+        )
+    }
+
     fun requestState() {
         _remoteStatus.value = _remoteStatus.value.copy(
             loading = true,
@@ -205,10 +223,6 @@ class HotspotPlugin : Plugin() {
 
     fun requestOpenSettings() {
         sendRequest(ACTION_OPEN_SETTINGS)
-    }
-
-    fun requestOpenWriteSettings() {
-        sendRequest(ACTION_OPEN_WRITE_SETTINGS)
     }
 
     private fun sendRequest(action: String, configure: (NetworkPacket) -> Unit = {}) {
@@ -246,6 +260,5 @@ class HotspotPlugin : Plugin() {
         private const val ACTION_SET = "set"
         private const val ACTION_GET = "get"
         private const val ACTION_OPEN_SETTINGS = "openSettings"
-        private const val ACTION_OPEN_WRITE_SETTINGS = "openWriteSettings"
     }
 }

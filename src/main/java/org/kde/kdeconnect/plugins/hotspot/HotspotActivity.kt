@@ -148,14 +148,6 @@ class HotspotActivity : AppCompatActivity() {
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.error,
                             )
-                            if (error == HotspotError.PERMISSION) {
-                                Button(
-                                    onClick = { plugin.requestOpenWriteSettings() },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(stringResource(R.string.hotspot_grant_permission))
-                                }
-                            }
                         }
 
                         Button(
