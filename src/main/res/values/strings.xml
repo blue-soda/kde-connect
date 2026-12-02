@@ -69,6 +69,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="hotspot_status_off">Hotspot is off</string>
     <string name="hotspot_status_unknown">Hotspot state unknown</string>
     <string name="hotspot_error_permission">The remote phone has not granted the \"Modify system settings\" permission. A permission prompt has been sent to that phone; please allow KDE Connect there.</string>
+    <string name="hotspot_error_restricted">The remote phone\'s manufacturer system restricts automatic hotspot control. Please turn the hotspot on or off manually from its settings.</string>
     <string name="hotspot_error_unsupported">The remote phone\'s Android version does not support toggling the hotspot automatically. Please use its hotspot settings instead.</string>
     <string name="hotspot_error_provisioning">The mobile carrier\'s hotspot provisioning check failed on the remote phone.</string>
     <string name="hotspot_error_failed">The hotspot operation failed. Please use the remote phone\'s hotspot settings instead.</string>

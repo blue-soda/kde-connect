@@ -24,6 +24,7 @@ import org.kde.kdeconnect_tp.R
  */
 enum class HotspotError(val key: String) {
     PERMISSION("permission"),
+    RESTRICTED("restricted"),
     UNSUPPORTED("unsupported"),
     PROVISIONING("provisioning"),
     FAILED("failed");

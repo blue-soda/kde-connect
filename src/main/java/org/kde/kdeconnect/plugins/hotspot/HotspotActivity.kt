@@ -181,6 +181,7 @@ class HotspotActivity : AppCompatActivity() {
     private fun errorText(error: HotspotError): String {
         return when (error) {
             HotspotError.PERMISSION -> stringResource(R.string.hotspot_error_permission)
+            HotspotError.RESTRICTED -> stringResource(R.string.hotspot_error_restricted)
             HotspotError.UNSUPPORTED -> stringResource(R.string.hotspot_error_unsupported)
             HotspotError.PROVISIONING -> stringResource(R.string.hotspot_error_provisioning)
             HotspotError.FAILED -> stringResource(R.string.hotspot_error_failed)

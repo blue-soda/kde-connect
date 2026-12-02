@@ -55,6 +55,7 @@
   <string name="hotspot_status_off">热点已关闭</string>
   <string name="hotspot_status_unknown">热点状态未知</string>
   <string name="hotspot_error_permission">对端手机未授予“修改系统设置”权限。已向该手机发送授权提示，请在手机上允许 KDE Connect。</string>
+  <string name="hotspot_error_restricted">对端手机的厂商系统限制了自动开关热点，请在远端手机的热点设置中手动操作。</string>
   <string name="hotspot_error_unsupported">对端手机的 Android 版本不支持自动开关热点，请在远端手机的热点设置中手动操作。</string>
   <string name="hotspot_error_provisioning">对端手机的运营商热点配置检查未通过。</string>
   <string name="hotspot_error_failed">热点操作失败，请在远端手机的热点设置中手动操作。</string>

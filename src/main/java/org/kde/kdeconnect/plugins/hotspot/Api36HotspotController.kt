@@ -10,6 +10,7 @@ import android.content.Context
 import android.net.TetheringInterface
 import android.net.TetheringManager
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
@@ -104,13 +105,17 @@ internal class Api36HotspotController(context: Context) : HotspotController {
                     }
 
                     override fun onTetheringFailed(error: Int) {
+                        Log.w(
+                            TAG,
+                            "onTetheringFailed error=$error canWrite=${Settings.System.canWrite(context)}",
+                        )
                         callback(HotspotResult(enabled = lastKnownEnabled, error = mapError(error)))
                     }
                 },
             )
         } catch (e: SecurityException) {
             Log.w(TAG, "No permission to start tethering", e)
-            callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.PERMISSION))
+            callback(HotspotResult(enabled = lastKnownEnabled, error = permissionError()))
         } catch (e: UnsupportedOperationException) {
             Log.w(TAG, "Tethering start is not supported", e)
             callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.UNSUPPORTED))
@@ -155,7 +160,7 @@ internal class Api36HotspotController(context: Context) : HotspotController {
             )
         } catch (e: SecurityException) {
             Log.w(TAG, "No permission to stop tethering", e)
-            callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.PERMISSION))
+            callback(HotspotResult(enabled = lastKnownEnabled, error = permissionError()))
         } catch (e: UnsupportedOperationException) {
             Log.w(TAG, "Tethering stop is not supported", e)
             callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.UNSUPPORTED))
@@ -168,9 +173,21 @@ internal class Api36HotspotController(context: Context) : HotspotController {
         }
     }
 
+    /**
+     * WRITE_SETTINGS is not enough on some OEM builds: the system returns the
+     * permission error even when the user granted it, because a vendor service
+     * additionally requires a signature/privileged permission.
+     */
+    private fun permissionError(): HotspotError =
+        if (Settings.System.canWrite(context)) {
+            HotspotError.RESTRICTED
+        } else {
+            HotspotError.PERMISSION
+        }
+
     private fun mapError(error: Int): HotspotError = when (error) {
         TetheringManager.TETHER_ERROR_NO_CHANGE_TETHERING_PERMISSION,
-        TetheringManager.TETHER_ERROR_NO_ACCESS_TETHERING_PERMISSION -> HotspotError.PERMISSION
+        TetheringManager.TETHER_ERROR_NO_ACCESS_TETHERING_PERMISSION -> permissionError()
 
         TetheringManager.TETHER_ERROR_UNSUPPORTED,
         TetheringManager.TETHER_ERROR_UNKNOWN_TYPE,
