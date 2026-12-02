@@ -8,6 +8,7 @@ package org.kde.kdeconnect.plugins.hotspot
 
 import android.app.Activity
 import android.content.Intent
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,19 +53,32 @@ class HotspotPlugin : Plugin() {
     override fun onCreate() {
         val newController = try {
             HotspotControllerFactory.create(context)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             // Android may throw while loading the API 36 implementation on an older
             // device. The plugin still works as a "open remote settings" action.
+            Log.w(TAG, "Could not create hotspot controller", e)
             null
         }
         controller = newController
-        newController?.start { enabled ->
-            sendStatus(HotspotResult(enabled = enabled))
+        Log.d(TAG, "onCreate controller=${newController?.javaClass?.simpleName ?: "none"}")
+        try {
+            newController?.start { enabled ->
+                sendStatus(HotspotResult(enabled = enabled))
+            }
+        } catch (e: Throwable) {
+            // Never let a tethering-callback registration failure remove the whole
+            // plugin: doing so would make the hotspot button disappear entirely.
+            Log.w(TAG, "Could not start hotspot controller", e)
+            controller = null
         }
     }
 
     override fun onDestroy() {
-        controller?.stop()
+        try {
+            controller?.stop()
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not stop hotspot controller", e)
+        }
         controller = null
         _remoteStatus.value = HotspotStatus()
     }
@@ -72,6 +86,7 @@ class HotspotPlugin : Plugin() {
     override fun getUiButtons(): List<PluginUiButton> {
         // The button is only useful when the other side is a phone. Tablets and TVs
         // can also run this app, but the feature is about controlling a phone.
+        Log.d(TAG, "getUiButtons peerType=${device.deviceType}")
         if (device.deviceType != DeviceType.PHONE) {
             return emptyList()
         }
@@ -210,6 +225,8 @@ class HotspotPlugin : Plugin() {
     override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_HOTSPOT_REQUEST)
 
     companion object {
+        private const val TAG = "HotspotPlugin"
+
         const val PACKET_TYPE_HOTSPOT_REQUEST = "kdeconnect.hotspot.request"
         const val PACKET_TYPE_HOTSPOT = "kdeconnect.hotspot"
 

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +69,7 @@ class RecentInfoActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (::plugin.isInitialized) {
+            plugin.refreshWindowMinutes()
             plugin.requestRecent()
         }
     }
@@ -88,7 +90,7 @@ class RecentInfoActivity : AppCompatActivity() {
         }
         var selectedTab by rememberSaveable { mutableIntStateOf(0) }
         val selectedIndex = selectedTab.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
-        val windowMinutes = plugin.currentWindowMinutes()
+        val windowMinutes by plugin.windowMinutes.collectAsStateWithLifecycle()
 
         KdeTheme(this) {
             Scaffold(
@@ -136,12 +138,36 @@ class RecentInfoActivity : AppCompatActivity() {
                             )
                         }
 
-                        Text(
-                            text = stringResource(R.string.recent_window, windowMinutes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.recent_window_label),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            listOf(1, 5, 15).forEach { minutes ->
+                                FilterChip(
+                                    selected = windowMinutes == minutes,
+                                    onClick = {
+                                        plugin.setWindowMinutes(minutes)
+                                        plugin.requestRecent()
+                                    },
+                                    label = {
+                                        Text(
+                                            stringResource(
+                                                R.string.recent_window_option,
+                                                minutes,
+                                            )
+                                        )
+                                    },
+                                )
+                            }
+                        }
 
                         Box(
                             modifier = Modifier

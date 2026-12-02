@@ -220,6 +220,10 @@ class KdeConnect : Application() {
             }
             val hasChanges = device.updateDeviceInfo(deviceInfo)
             if (hasChanges) {
+                // Capabilities can change after an app update. Reload so newly
+                // available plugins (and their main-screen buttons) appear without
+                // requiring the user to restart the app or re-pair.
+                device.reloadPluginsFromSettings()
                 onDeviceListChanged()
             }
         }

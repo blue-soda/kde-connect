@@ -50,7 +50,7 @@ internal class Api36HotspotController(context: Context) : HotspotController {
         stateCallback = onStateChanged
         try {
             tetheringManager?.registerTetheringEventCallback(executor, eventCallback)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "Could not register tethering callback", e)
         }
     }
@@ -59,7 +59,7 @@ internal class Api36HotspotController(context: Context) : HotspotController {
         stateCallback = null
         try {
             tetheringManager?.unregisterTetheringEventCallback(eventCallback)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "Could not unregister tethering callback", e)
         }
     }
@@ -114,6 +114,9 @@ internal class Api36HotspotController(context: Context) : HotspotController {
         } catch (e: UnsupportedOperationException) {
             Log.w(TAG, "Tethering start is not supported", e)
             callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.UNSUPPORTED))
+        } catch (e: LinkageError) {
+            Log.w(TAG, "Tethering start API is unavailable", e)
+            callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.UNSUPPORTED))
         } catch (e: Exception) {
             Log.e(TAG, "Could not start tethering", e)
             callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.FAILED))
@@ -155,6 +158,9 @@ internal class Api36HotspotController(context: Context) : HotspotController {
             callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.PERMISSION))
         } catch (e: UnsupportedOperationException) {
             Log.w(TAG, "Tethering stop is not supported", e)
+            callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.UNSUPPORTED))
+        } catch (e: LinkageError) {
+            Log.w(TAG, "Tethering stop API is unavailable", e)
             callback(HotspotResult(enabled = lastKnownEnabled, error = HotspotError.UNSUPPORTED))
         } catch (e: Exception) {
             Log.e(TAG, "Could not stop tethering", e)

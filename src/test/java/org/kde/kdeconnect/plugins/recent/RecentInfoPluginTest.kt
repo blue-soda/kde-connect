@@ -83,6 +83,10 @@ class RecentInfoPluginTest {
 
         plugin.preferences.edit().putString(key, "0").apply()
         assertEquals(1, plugin.currentWindowMinutes())
+
+        plugin.setWindowMinutes(15)
+        assertEquals(15, plugin.currentWindowMinutes())
+        assertEquals(15, plugin.windowMinutes.value)
     }
 
     @Test

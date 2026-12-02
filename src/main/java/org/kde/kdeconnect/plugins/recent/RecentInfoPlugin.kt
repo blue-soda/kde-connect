@@ -9,6 +9,7 @@ package org.kde.kdeconnect.plugins.recent
 import android.app.Activity
 import android.content.Intent
 import android.provider.Telephony
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +70,9 @@ class RecentInfoPlugin : Plugin() {
     private val _state = MutableStateFlow(RecentInfoState())
     val state: StateFlow<RecentInfoState> = _state.asStateFlow()
 
+    private val _windowMinutes = MutableStateFlow(DEFAULT_WINDOW_MINUTES)
+    val windowMinutes: StateFlow<Int> = _windowMinutes.asStateFlow()
+
     private var currentRequestId: String? = null
 
     override val displayName: String
@@ -89,6 +93,10 @@ class RecentInfoPlugin : Plugin() {
             device.deviceId,
             R.xml.recentinfo_preferences,
         )
+    }
+
+    override fun onCreate() {
+        _windowMinutes.value = currentWindowMinutes()
     }
 
     val supportsNotifications: Boolean
@@ -123,6 +131,18 @@ class RecentInfoPlugin : Plugin() {
         val default = DEFAULT_WINDOW_MINUTES.toString()
         val raw = preferences.getString(context.getString(R.string.recent_pref_window_key), default)
         return raw?.toIntOrNull()?.coerceIn(1, 15) ?: DEFAULT_WINDOW_MINUTES
+    }
+
+    fun setWindowMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(1, 15)
+        preferences.edit {
+            putString(context.getString(R.string.recent_pref_window_key), clamped.toString())
+        }
+        _windowMinutes.value = clamped
+    }
+
+    fun refreshWindowMinutes() {
+        _windowMinutes.value = currentWindowMinutes()
     }
 
     fun requestRecent() {
