@@ -58,6 +58,35 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="pref_plugin_sharereceiver_desc">Share files and URLs between devices</string>
     <string name="pref_plugin_inputdevicesreceiver">Share input devices</string>
     <string name="pref_plugin_inputdevicesreceiver_desc">Share mouse and keyboard with the remote device</string>
+    <string name="pref_plugin_hotspot">Hotspot control</string>
+    <string name="pref_plugin_hotspot_desc">Turn the paired phone\'s Wi-Fi hotspot on or off</string>
+    <string name="hotspot_button">Hotspot</string>
+    <string name="hotspot_title">Hotspot control</string>
+    <string name="hotspot_switch">Wi-Fi hotspot</string>
+    <string name="hotspot_explanation">This switch controls the hotspot on the remote phone. If the two devices are connected through that hotspot, turning it off will disconnect KDE Connect immediately.</string>
+    <string name="hotspot_status_loading">Requesting…</string>
+    <string name="hotspot_status_on">Hotspot is on</string>
+    <string name="hotspot_status_off">Hotspot is off</string>
+    <string name="hotspot_status_unknown">Hotspot state unknown</string>
+    <string name="hotspot_error_permission">The remote phone has not granted the \"Modify system settings\" permission, so the hotspot cannot be toggled automatically.</string>
+    <string name="hotspot_error_unsupported">The remote phone\'s Android version does not support toggling the hotspot automatically. Please use its hotspot settings instead.</string>
+    <string name="hotspot_error_provisioning">The mobile carrier\'s hotspot provisioning check failed on the remote phone.</string>
+    <string name="hotspot_error_failed">The hotspot operation failed. Please use the remote phone\'s hotspot settings instead.</string>
+    <string name="hotspot_grant_permission">Grant permission on the remote phone</string>
+    <string name="hotspot_open_settings">Open hotspot settings on the remote phone</string>
+    <string name="hotspot_settings_grant_title">Grant \"Modify system settings\" permission</string>
+    <string name="hotspot_settings_grant_summary">Allow KDE Connect to toggle this phone\'s hotspot automatically (Android 16+, may still be blocked by some device manufacturers).</string>
+    <string name="hotspot_settings_granted">Permission granted</string>
+    <string name="hotspot_settings_open_title">Open system hotspot settings</string>
+    <string name="hotspot_settings_open_summary">Use this if automatic toggling is not available on this device.</string>
+    <string name="hotspot_settings_unavailable">Could not open system settings</string>
+    <string name="hotspot_settings_notification_title">Open hotspot settings</string>
+    <string name="hotspot_permission_notification_title">Grant hotspot control permission</string>
+    <string-array name="recent_window_values" translatable="false">
+        <item>1</item>
+        <item>5</item>
+        <item>15</item>
+    </string-array>
     <string name="device_list_empty">No devices</string>
     <string name="ok">OK</string>
     <string name="sad_ok">OK :(</string>
