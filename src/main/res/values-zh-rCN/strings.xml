@@ -68,6 +68,31 @@
   <string name="hotspot_settings_unavailable">无法打开系统设置</string>
   <string name="hotspot_settings_notification_title">打开热点设置</string>
   <string name="hotspot_permission_notification_title">授予热点控制权限</string>
+  <string name="pref_plugin_recent_info">最近通知与短信</string>
+  <string name="pref_plugin_recent_info_desc">按需拉取已配对手机的最近通知和短信</string>
+  <string name="recent_button">最近信息</string>
+  <string name="recent_title">最近通知与短信</string>
+  <string name="recent_refresh">刷新</string>
+  <string name="recent_tab_notifications">通知</string>
+  <string name="recent_tab_sms">短信</string>
+  <string name="recent_window">过去 %1$d 分钟</string>
+  <string name="recent_empty_notifications">过去 %1$d 分钟没有通知</string>
+  <string name="recent_empty_sms">过去 %1$d 分钟没有短信</string>
+  <string name="recent_unknown_app">未知应用</string>
+  <string name="recent_notification_untitled">通知</string>
+  <string name="recent_sms_unknown_sender">未知发件人</string>
+  <string name="recent_sms_no_text">无文本（附件或空消息）</string>
+  <string name="recent_sms_incoming">接收</string>
+  <string name="recent_sms_outgoing">发送</string>
+  <string name="recent_error_unsupported">已配对的手机不提供最近通知或短信。</string>
+  <string name="recent_error_invalid">已配对的手机返回了无效响应。</string>
+  <string name="recent_pref_window_title">时间范围</string>
+  <string name="recent_pref_window_summary">拉取最近通知和短信的时间范围</string>
+  <string-array name="recent_window_entries">
+    <item>1 分钟</item>
+    <item>5 分钟</item>
+    <item>15 分钟</item>
+  </string-array>
   <string name="device_list_empty">无设备</string>
   <string name="ok">确定</string>
   <string name="sad_ok">确定 :(</string>

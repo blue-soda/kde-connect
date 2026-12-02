@@ -21,6 +21,7 @@ import androidx.annotation.WorkerThread
 import androidx.core.content.ContextCompat
 import com.klinker.android.send_message.Transaction
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import org.kde.kdeconnect.NetworkPacket
 import org.kde.kdeconnect.helpers.SMSHelper
 import org.kde.kdeconnect.helpers.SMSHelper.MessageLooper
@@ -203,6 +204,12 @@ class SMSPlugin : Plugin() {
 
             true
         }
+        PACKET_TYPE_RECENT_SMS_REQUEST -> {
+            ThreadHelper.runOnNewThread {
+                handleRequestRecentSms(np)
+            }
+            true
+        }
         else -> true
     }
 
@@ -246,6 +253,33 @@ class SMSPlugin : Plugin() {
         return true
     }
 
+    @WorkerThread
+    private fun handleRequestRecentSms(packet: NetworkPacket): Boolean {
+        val requestedWindow = packet.getLong("windowMs", RECENT_SMS_WINDOW_MS)
+        val effectiveWindow = requestedWindow.coerceIn(1L, RECENT_SMS_WINDOW_MS)
+        val since = System.currentTimeMillis() - effectiveWindow
+
+        val messages = getMessagesInRange(
+            this.context,
+            null,
+            since,
+            MAX_RECENT_SMS.toLong(),
+            false
+        )
+
+        val reply = NetworkPacket(PACKET_TYPE_RECENT_SMS)
+        packet.getStringOrNull("requestId")?.let { reply["requestId"] = it }
+        reply["since"] = since
+        reply["windowMs"] = effectiveWindow
+        // Attachments can be large (MMS thumbnails), and this is only a quick preview.
+        reply["messages"] = JsonArray(messages.map { message ->
+            JsonObject(message.toJsonObject().filterKeys { it != SMSHelper.Message.ATTACHMENTS })
+        })
+
+        device.sendPacket(reply)
+        return true
+    }
+
     override val hasSettings: Boolean = true
 
     override val settingsScope = SettingsScope.APP_WIDE
@@ -258,10 +292,15 @@ class SMSPlugin : Plugin() {
             PACKET_TYPE_SMS_REQUEST,
             PACKET_TYPE_SMS_REQUEST_CONVERSATIONS,
             PACKET_TYPE_SMS_REQUEST_CONVERSATION,
-            PACKET_TYPE_SMS_REQUEST_ATTACHMENT
+            PACKET_TYPE_SMS_REQUEST_ATTACHMENT,
+            PACKET_TYPE_RECENT_SMS_REQUEST
         )
 
-    override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_SMS_MESSAGE, PACKET_TYPE_SMS_ATTACHMENT_FILE)
+    override val outgoingPacketTypes: Array<String> = arrayOf(
+        PACKET_TYPE_SMS_MESSAGE,
+        PACKET_TYPE_SMS_ATTACHMENT_FILE,
+        PACKET_TYPE_RECENT_SMS,
+    )
 
     override val requiredPermissions: Array<String> = arrayOf(
             Manifest.permission.SEND_SMS,
@@ -391,6 +430,10 @@ class SMSPlugin : Plugin() {
          * "payload":               // Actual attachment file to be transferred
          */
         private const val PACKET_TYPE_SMS_ATTACHMENT_FILE: String = "kdeconnect.sms.attachment_file"
+        private const val PACKET_TYPE_RECENT_SMS_REQUEST: String = "kdeconnect.recent.sms.request"
+        private const val PACKET_TYPE_RECENT_SMS: String = "kdeconnect.recent.sms"
+        private const val RECENT_SMS_WINDOW_MS: Long = 15 * 60 * 1000L
+        private const val MAX_RECENT_SMS: Int = 200
 
         /**
          * Construct a proper packet of [PACKET_TYPE_SMS_MESSAGE] from the passed messages

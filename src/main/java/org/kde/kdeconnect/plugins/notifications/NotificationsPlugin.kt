@@ -54,6 +54,19 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
     // Here we will map every notification to it's icon(hash)
     private val notificationsIcons = HashMap<String, String>()
     private val postedNotifications = HashSet<String>()
+
+    private data class RecentNotification(
+        val id: String,
+        val appName: String,
+        val title: String?,
+        val text: String?,
+        val ticker: String?,
+        val time: Long,
+    )
+
+    private val recentNotifications = LinkedHashMap<String, RecentNotification>()
+    private val recentNotificationsLock = Any()
+
     private val pendingIntents = HashMap<String, RepliableNotification>()
     private val pendingActions = mutableMapOf<String, MutableList<Notification.Action>>()
     @Volatile
@@ -72,6 +85,10 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
     override val hasSettings: Boolean = true
 
+    // Keep the in-memory recent-notification buffer across short disconnections so
+    // the other device can still pull the last few minutes after reconnecting.
+    override val keepAliveWhenUnreachable: Boolean = true
+
     override fun getSettingsFragment(activity: Activity): PluginSettingsFragment {
         return NotificationsSettingsFragment.newInstance(pluginKey, device.deviceId)
     }
@@ -84,6 +101,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         appDatabase = AppDatabase.getInstance(context)
         keyguardManager = context.getSystemService<KeyguardManager>()!!
         mainHandler = Handler(Looper.getMainLooper())
+        synchronized(recentNotificationsLock) {
+            pruneRecentNotificationsLocked(System.currentTimeMillis())
+        }
         NotificationReceiver.RunCommand(context) { service ->
             service.addListener(this@NotificationsPlugin)
         }
@@ -310,6 +330,14 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             }
         }
         device.sendPacket(np)
+        recordRecentNotification(
+            id = key,
+            appName = np.getString("appName"),
+            title = np.getStringOrNull("title"),
+            text = np.getStringOrNull("text"),
+            ticker = np.getStringOrNull("ticker"),
+            time = statusBarNotification.postTime,
+        )
     }
 
     private fun extractText(notification: Notification): String? {
@@ -516,8 +544,74 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         }
     }
 
+    private fun recordRecentNotification(
+        id: String,
+        appName: String,
+        title: String?,
+        text: String?,
+        ticker: String?,
+        time: Long,
+    ) {
+        val eventTime = time.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        synchronized(recentNotificationsLock) {
+            recentNotifications[id] = RecentNotification(id, appName, title, text, ticker, eventTime)
+            pruneRecentNotificationsLocked(now)
+        }
+    }
+
+    private fun pruneRecentNotificationsLocked(now: Long) {
+        val cutoff = now - RECENT_NOTIFICATIONS_WINDOW_MS
+        val iterator = recentNotifications.entries.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().value.time < cutoff) {
+                iterator.remove()
+            }
+        }
+        while (recentNotifications.size > MAX_RECENT_NOTIFICATIONS) {
+            val oldest = recentNotifications.entries.minByOrNull { it.value.time } ?: break
+            recentNotifications.remove(oldest.key)
+        }
+    }
+
+    private fun sendRecentNotifications(windowMs: Long, requestId: String?) {
+        val now = System.currentTimeMillis()
+        val effectiveWindow = windowMs.coerceIn(1L, RECENT_NOTIFICATIONS_WINDOW_MS)
+        val cutoff = now - effectiveWindow
+        val items = synchronized(recentNotificationsLock) {
+            pruneRecentNotificationsLocked(now)
+            recentNotifications.values
+                .filter { it.time >= cutoff }
+                .sortedByDescending { it.time }
+        }
+
+        val np = NetworkPacket(PACKET_TYPE_RECENT_NOTIFICATIONS)
+        requestId?.let { np["requestId"] = it }
+        np["since"] = cutoff
+        np["windowMs"] = effectiveWindow
+        np["notifications"] = buildJsonArray {
+            for (item in items) {
+                addJsonObject {
+                    put("id", item.id)
+                    put("appName", item.appName)
+                    item.title?.let { put("title", it) }
+                    item.text?.let { put("text", it) }
+                    item.ticker?.let { put("ticker", it) }
+                    put("time", item.time)
+                }
+            }
+        }
+        device.sendPacket(np)
+    }
+
     override fun onPacketReceived(np: NetworkPacket): Boolean {
-        if (np.type == PACKET_TYPE_NOTIFICATION_ACTION) {
+        if (np.type == PACKET_TYPE_RECENT_NOTIFICATIONS_REQUEST) {
+            sendRecentNotifications(
+                windowMs = np.getLong("windowMs", RECENT_NOTIFICATIONS_WINDOW_MS),
+                requestId = np.getStringOrNull("requestId"),
+            )
+            return true
+        } else if (np.type == PACKET_TYPE_NOTIFICATION_ACTION) {
             val key = np.getString("key")
             val title = np.getString("action")
             val intent = pendingActions[key]?.firstOrNull { it.title?.contentEquals(title) == true }?.actionIntent
@@ -566,19 +660,27 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
     override val supportedPacketTypes = arrayOf(
             PACKET_TYPE_NOTIFICATION_REQUEST,
+            PACKET_TYPE_RECENT_NOTIFICATIONS_REQUEST,
             PACKET_TYPE_NOTIFICATION_REPLY,
             PACKET_TYPE_NOTIFICATION_ACTION
         )
 
-    override val outgoingPacketTypes = arrayOf(PACKET_TYPE_NOTIFICATION)
+    override val outgoingPacketTypes = arrayOf(
+        PACKET_TYPE_NOTIFICATION,
+        PACKET_TYPE_RECENT_NOTIFICATIONS,
+    )
 
 
     companion object {
         private const val PACKET_TYPE_NOTIFICATION = "kdeconnect.notification"
         private const val PACKET_TYPE_NOTIFICATION_REQUEST = "kdeconnect.notification.request"
+        private const val PACKET_TYPE_RECENT_NOTIFICATIONS_REQUEST = "kdeconnect.recent.notifications.request"
+        private const val PACKET_TYPE_RECENT_NOTIFICATIONS = "kdeconnect.recent.notifications"
         private const val PACKET_TYPE_NOTIFICATION_REPLY = "kdeconnect.notification.reply"
         private const val PACKET_TYPE_NOTIFICATION_ACTION = "kdeconnect.notification.action"
         private const val NOTIFICATION_SYNC_DELAY_MS = 50L
+        private const val RECENT_NOTIFICATIONS_WINDOW_MS = 15 * 60 * 1000L
+        private const val MAX_RECENT_NOTIFICATIONS = 200
 
         private const val TAG = "KDE/NotificationsPlugin"
 
