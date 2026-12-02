@@ -60,7 +60,6 @@ class HotspotPlugin : Plugin() {
             null
         }
         controller = newController
-        Log.d(TAG, "onCreate controller=${newController?.javaClass?.simpleName ?: "none"}")
         try {
             newController?.start { enabled ->
                 sendStatus(HotspotResult(enabled = enabled))
@@ -86,7 +85,6 @@ class HotspotPlugin : Plugin() {
     override fun getUiButtons(): List<PluginUiButton> {
         // The button is only useful when the other side is a phone. Tablets and TVs
         // can also run this app, but the feature is about controlling a phone.
-        Log.d(TAG, "getUiButtons peerType=${device.deviceType}")
         if (device.deviceType != DeviceType.PHONE) {
             return emptyList()
         }
@@ -220,9 +218,18 @@ class HotspotPlugin : Plugin() {
         device.sendPacket(np)
     }
 
-    override val supportedPacketTypes: Array<String> = arrayOf(PACKET_TYPE_HOTSPOT)
+    // This plugin is symmetric: every device both sends and receives hotspot
+    // requests, status packets, and control requests. Both directions must be
+    // advertised or capability matching will exclude the plugin on the peer.
+    override val supportedPacketTypes: Array<String> = arrayOf(
+        PACKET_TYPE_HOTSPOT_REQUEST,
+        PACKET_TYPE_HOTSPOT,
+    )
 
-    override val outgoingPacketTypes: Array<String> = arrayOf(PACKET_TYPE_HOTSPOT_REQUEST)
+    override val outgoingPacketTypes: Array<String> = arrayOf(
+        PACKET_TYPE_HOTSPOT_REQUEST,
+        PACKET_TYPE_HOTSPOT,
+    )
 
     companion object {
         private const val TAG = "HotspotPlugin"

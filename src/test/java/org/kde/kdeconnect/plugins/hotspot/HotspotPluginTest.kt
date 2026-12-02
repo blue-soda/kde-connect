@@ -46,4 +46,13 @@ class HotspotPluginTest {
         assertTrue(createPlugin(DeviceType.TABLET).getUiButtons().isEmpty())
         assertTrue(createPlugin(DeviceType.TV).getUiButtons().isEmpty())
     }
+
+    @Test
+    fun advertisesBothPacketDirections() {
+        val plugin = HotspotPlugin()
+        assertTrue(plugin.supportedPacketTypes.contains(HotspotPlugin.PACKET_TYPE_HOTSPOT_REQUEST))
+        assertTrue(plugin.supportedPacketTypes.contains(HotspotPlugin.PACKET_TYPE_HOTSPOT))
+        assertTrue(plugin.outgoingPacketTypes.contains(HotspotPlugin.PACKET_TYPE_HOTSPOT_REQUEST))
+        assertTrue(plugin.outgoingPacketTypes.contains(HotspotPlugin.PACKET_TYPE_HOTSPOT))
+    }
 }
