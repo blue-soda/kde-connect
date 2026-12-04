@@ -131,25 +131,27 @@ class HotspotPlugin : Plugin() {
                     return
                 }
                 currentController.setEnabled(enable) { result ->
-                    if (result.error == HotspotError.PERMISSION) {
-                        // The permission has to be granted on this phone, so ask
-                        // locally instead of making the other device open settings.
-                        notifyPermissionNeeded()
-                        sendStatus(result)
-                    } else if (result.error == HotspotError.RESTRICTED) {
-                        // Some OEMs reject even a correctly granted WRITE_SETTINGS
-                        // request. If the user rooted the phone, try the same public
-                        // API from a root process before giving up.
-                        ThreadHelper.runOnNewThread {
-                            val rootResult = if (RootTetherBridge.setEnabled(context, enable)) {
-                                HotspotResult(enabled = enable)
-                            } else {
-                                result
+                    when (result.error) {
+                        HotspotError.PERMISSION, HotspotError.RESTRICTED -> {
+                            // Try the public API from a root process first. It both
+                            // bypasses OEM restrictions and works without the app
+                            // itself holding WRITE_SETTINGS.
+                            ThreadHelper.runOnNewThread {
+                                if (RootTetherBridge.setEnabled(context, enable)) {
+                                    sendStatus(HotspotResult(enabled = enable))
+                                } else {
+                                    if (result.error == HotspotError.PERMISSION) {
+                                        // The permission has to be granted on this
+                                        // phone, so ask locally instead of making the
+                                        // other device open settings.
+                                        notifyPermissionNeeded()
+                                    }
+                                    sendStatus(result)
+                                }
                             }
-                            sendStatus(rootResult)
                         }
-                    } else {
-                        sendStatus(result)
+
+                        else -> sendStatus(result)
                     }
                 }
             }
