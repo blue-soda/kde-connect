@@ -32,20 +32,19 @@ internal object RootTetherBridge {
                 .redirectErrorStream(true)
                 .start()
             val finished = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            val output = process.inputStream.bufferedReader().use { it.readText() }
             if (!finished) {
                 process.destroy()
-                Log.w(TAG, "Root hotspot helper timed out: $output")
-                false
-            } else {
-                val success = process.exitValue() == 0
-                if (success) {
-                    Log.i(TAG, "Root hotspot helper succeeded: $output")
-                } else {
-                    Log.w(TAG, "Root hotspot helper failed (${process.exitValue()}): $output")
-                }
-                success
+                Log.w(TAG, "Root hotspot helper timed out")
+                return false
             }
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val success = process.exitValue() == 0
+            if (success) {
+                Log.i(TAG, "Root hotspot helper succeeded: $output")
+            } else {
+                Log.w(TAG, "Root hotspot helper failed (${process.exitValue()}): $output")
+            }
+            success
         } catch (e: Exception) {
             Log.w(TAG, "Could not run root hotspot helper", e)
             false

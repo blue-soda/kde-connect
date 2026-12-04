@@ -74,6 +74,9 @@ internal class Api36HotspotController(context: Context) : HotspotController {
             return
         }
 
+        // Don't short-circuit on the cached state: it can lag behind a manual change
+        // in system settings. The platform calls below are made idempotent by
+        // handling DUPLICATE_REQUEST/UNKNOWN_REQUEST explicitly.
         if (enable) {
             startHotspot(manager, callback)
         } else {
@@ -85,7 +88,7 @@ internal class Api36HotspotController(context: Context) : HotspotController {
         manager: TetheringManager,
         callback: (HotspotResult) -> Unit,
     ) {
-        val request = try {
+        val request = activeRequest ?: try {
             TetheringManager.TetheringRequest.Builder(TetheringManager.TETHERING_WIFI).build()
         } catch (e: Exception) {
             Log.e(TAG, "Could not build tethering request", e)
@@ -101,6 +104,7 @@ internal class Api36HotspotController(context: Context) : HotspotController {
                 object : TetheringManager.StartTetheringCallback {
                     override fun onTetheringStarted() {
                         lastKnownEnabled = true
+                        activeRequest = request
                         callback(HotspotResult(enabled = true))
                     }
 
@@ -109,6 +113,16 @@ internal class Api36HotspotController(context: Context) : HotspotController {
                             TAG,
                             "onTetheringFailed error=$error canWrite=${Settings.System.canWrite(context)}",
                         )
+                        if (error == TetheringManager.TETHER_ERROR_DUPLICATE_REQUEST) {
+                            // Someone (including an earlier KDE Connect request) already
+                            // enabled the hotspot. The requested state is reached.
+                            lastKnownEnabled = true
+                            callback(HotspotResult(enabled = true))
+                            return
+                        }
+                        if (activeRequest === request) {
+                            activeRequest = null
+                        }
                         callback(HotspotResult(enabled = lastKnownEnabled, error = mapError(error)))
                     }
                 },
@@ -131,10 +145,12 @@ internal class Api36HotspotController(context: Context) : HotspotController {
     private fun stopHotspot(
         manager: TetheringManager,
         callback: (HotspotResult) -> Unit,
+        retryWithNewRequest: Boolean = true,
     ) {
         // If the hotspot was turned on outside KDE Connect we don't have the original
         // request. A request with the same type is the closest public API we have; if
-        // the platform rejects it, the UI offers to open the system settings.
+        // the platform rejects it, retry once with a fresh request, then fall back to
+        // the manual settings UI.
         val request = activeRequest ?: try {
             TetheringManager.TetheringRequest.Builder(TetheringManager.TETHERING_WIFI).build()
         } catch (e: Exception) {
@@ -150,10 +166,43 @@ internal class Api36HotspotController(context: Context) : HotspotController {
                 object : TetheringManager.StopTetheringCallback {
                     override fun onStopTetheringSucceeded() {
                         lastKnownEnabled = false
+                        activeRequest = null
                         callback(HotspotResult(enabled = false))
                     }
 
                     override fun onStopTetheringFailed(error: Int) {
+                        if (error == TetheringManager.TETHER_ERROR_UNKNOWN_REQUEST) {
+                            if (lastKnownEnabled == false) {
+                                // Already off: stopping is idempotent.
+                                callback(HotspotResult(enabled = false))
+                            } else if (retryWithNewRequest && activeRequest != null) {
+                                activeRequest = null
+                                stopHotspot(manager, callback, retryWithNewRequest = false)
+                            } else {
+                                // The hotspot may have been enabled outside KDE Connect,
+                                // so its request is unknown to us. Don't claim success.
+                                callback(
+                                    HotspotResult(
+                                        enabled = lastKnownEnabled,
+                                        error = HotspotError.FAILED,
+                                    ),
+                                )
+                            }
+                            return
+                        }
+                        if (error == TetheringManager.TETHER_ERROR_DUPLICATE_REQUEST) {
+                            if (lastKnownEnabled == false) {
+                                callback(HotspotResult(enabled = false))
+                            } else {
+                                callback(
+                                    HotspotResult(
+                                        enabled = lastKnownEnabled,
+                                        error = HotspotError.FAILED,
+                                    ),
+                                )
+                            }
+                            return
+                        }
                         callback(HotspotResult(enabled = lastKnownEnabled, error = mapError(error)))
                     }
                 },
@@ -191,7 +240,6 @@ internal class Api36HotspotController(context: Context) : HotspotController {
 
         TetheringManager.TETHER_ERROR_UNSUPPORTED,
         TetheringManager.TETHER_ERROR_UNKNOWN_TYPE,
-        TetheringManager.TETHER_ERROR_UNKNOWN_REQUEST,
         TetheringManager.TETHER_ERROR_SERVICE_UNAVAIL -> HotspotError.UNSUPPORTED
 
         TetheringManager.TETHER_ERROR_PROVISIONING_FAILED,

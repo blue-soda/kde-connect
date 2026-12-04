@@ -37,6 +37,9 @@ class HotspotPlugin : Plugin() {
     val remoteStatus: StateFlow<HotspotStatus> = _remoteStatus.asStateFlow()
 
     private var controller: HotspotController? = null
+    private val commandLock = Any()
+    private var commandInFlight = false
+    private var pendingCommand: Boolean? = null
 
     override val displayName: String
         get() = context.getString(R.string.pref_plugin_hotspot)
@@ -124,36 +127,7 @@ class HotspotPlugin : Plugin() {
     private fun handleRequest(np: NetworkPacket) {
         when (np.getString(KEY_ACTION)) {
             ACTION_SET -> {
-                val enable = np.getBoolean(KEY_ENABLE, false)
-                val currentController = controller
-                if (currentController == null) {
-                    sendStatus(HotspotResult(error = HotspotError.UNSUPPORTED))
-                    return
-                }
-                currentController.setEnabled(enable) { result ->
-                    when (result.error) {
-                        HotspotError.PERMISSION, HotspotError.RESTRICTED -> {
-                            // Try the public API from a root process first. It both
-                            // bypasses OEM restrictions and works without the app
-                            // itself holding WRITE_SETTINGS.
-                            ThreadHelper.runOnNewThread {
-                                if (RootTetherBridge.setEnabled(context, enable)) {
-                                    sendStatus(HotspotResult(enabled = enable))
-                                } else {
-                                    if (result.error == HotspotError.PERMISSION) {
-                                        // The permission has to be granted on this
-                                        // phone, so ask locally instead of making the
-                                        // other device open settings.
-                                        notifyPermissionNeeded()
-                                    }
-                                    sendStatus(result)
-                                }
-                            }
-                        }
-
-                        else -> sendStatus(result)
-                    }
-                }
+                enqueueSetEnabled(np.getBoolean(KEY_ENABLE, false))
             }
 
             ACTION_GET -> {
@@ -171,6 +145,90 @@ class HotspotPlugin : Plugin() {
             }
 
             ACTION_OPEN_SETTINGS -> controller?.openHotspotSettings()
+        }
+    }
+
+    /**
+     * Serialize hotspot commands and coalesce rapid requests to the latest desired
+     * state. Retries and double taps therefore cannot overlap, and ON followed by
+     * OFF always ends in OFF.
+     */
+    private fun enqueueSetEnabled(enable: Boolean) {
+        val shouldStart = synchronized(commandLock) {
+            pendingCommand = enable
+            if (commandInFlight) {
+                false
+            } else {
+                commandInFlight = true
+                true
+            }
+        }
+        if (shouldStart) {
+            processNextCommand()
+        }
+    }
+
+    private fun processNextCommand() {
+        val enable = synchronized(commandLock) {
+            val next = pendingCommand
+            if (next == null) {
+                commandInFlight = false
+                null
+            } else {
+                pendingCommand = null
+                next
+            }
+        } ?: return
+
+        executeSetEnabled(enable) { result ->
+            try {
+                sendStatus(result)
+            } finally {
+                val hasNext = synchronized(commandLock) {
+                    if (pendingCommand == null) {
+                        commandInFlight = false
+                        false
+                    } else {
+                        true
+                    }
+                }
+                if (hasNext) {
+                    processNextCommand()
+                }
+            }
+        }
+    }
+
+    private fun executeSetEnabled(enable: Boolean, done: (HotspotResult) -> Unit) {
+        val currentController = controller
+        if (currentController == null) {
+            done(HotspotResult(error = HotspotError.UNSUPPORTED))
+            return
+        }
+
+        currentController.setEnabled(enable) { result ->
+            when (result.error) {
+                HotspotError.PERMISSION, HotspotError.RESTRICTED -> {
+                    // Try the public API from a root process first. It both
+                    // bypasses OEM restrictions and works without the app
+                    // itself holding WRITE_SETTINGS.
+                    ThreadHelper.runOnNewThread {
+                        if (RootTetherBridge.setEnabled(context, enable)) {
+                            done(HotspotResult(enabled = enable))
+                        } else {
+                            if (result.error == HotspotError.PERMISSION) {
+                                // The permission has to be granted on this
+                                // phone, so ask locally instead of making the
+                                // other device open settings.
+                                notifyPermissionNeeded()
+                            }
+                            done(result)
+                        }
+                    }
+                }
+
+                else -> done(result)
+            }
         }
     }
 

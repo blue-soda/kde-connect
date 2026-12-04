@@ -14,6 +14,7 @@ import android.provider.Settings;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Tiny helper launched through {@code su} and {@code app_process} on rooted devices.
@@ -82,11 +83,11 @@ public final class RootTetherHelper {
 
                     @Override
                     public void onStopTetheringFailed(int error) {
-                        // No matching request usually means it is already off.
-                        if (error == TetheringManager.TETHER_ERROR_UNKNOWN_REQUEST
-                                || error == TetheringManager.TETHER_ERROR_DUPLICATE_REQUEST) {
-                            success[0] = true;
-                        } else {
+                        // The request may belong to the app's normal TetheringManager
+                        // path, or the hotspot may already be off. Try the root-only
+                        // "cmd wifi stop-softap" fallback after the callback.
+                        if (error != TetheringManager.TETHER_ERROR_UNKNOWN_REQUEST
+                                && error != TetheringManager.TETHER_ERROR_DUPLICATE_REQUEST) {
                             System.err.println("stop failed: " + error);
                         }
                         latch.countDown();
@@ -95,10 +96,33 @@ public final class RootTetherHelper {
             }
 
             latch.await();
+            if (!enable && !success[0]) {
+                // The TetheringManager request did not match an active request. The
+                // root shell can stop the SoftAP directly, which also covers a hotspot
+                // that was enabled outside KDE Connect.
+                success[0] = stopSoftApFromRootShell();
+            }
             exitCode = success[0] ? 0 : 1;
         } catch (Throwable throwable) {
             throwable.printStackTrace();
         }
         System.exit(exitCode);
+    }
+
+    private static boolean stopSoftApFromRootShell() {
+        try {
+            Process process = new ProcessBuilder("/system/bin/cmd", "wifi", "stop-softap")
+                    .redirectErrorStream(true)
+                    .start();
+            boolean finished = process.waitFor(10, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroy();
+                return false;
+            }
+            return process.exitValue() == 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return false;
+        }
     }
 }
