@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.kde.kdeconnect.DeviceType
 import org.kde.kdeconnect.NetworkPacket
 import org.kde.kdeconnect.helpers.IntentHelper
+import org.kde.kdeconnect.helpers.ThreadHelper
 import org.kde.kdeconnect.plugins.Plugin
 import org.kde.kdeconnect.plugins.PluginFactory.LoadablePlugin
 import org.kde.kdeconnect.ui.PluginSettingsFragment
@@ -134,8 +135,22 @@ class HotspotPlugin : Plugin() {
                         // The permission has to be granted on this phone, so ask
                         // locally instead of making the other device open settings.
                         notifyPermissionNeeded()
+                        sendStatus(result)
+                    } else if (result.error == HotspotError.RESTRICTED) {
+                        // Some OEMs reject even a correctly granted WRITE_SETTINGS
+                        // request. If the user rooted the phone, try the same public
+                        // API from a root process before giving up.
+                        ThreadHelper.runOnNewThread {
+                            val rootResult = if (RootTetherBridge.setEnabled(context, enable)) {
+                                HotspotResult(enabled = enable)
+                            } else {
+                                result
+                            }
+                            sendStatus(rootResult)
+                        }
+                    } else {
+                        sendStatus(result)
                     }
-                    sendStatus(result)
                 }
             }
 
